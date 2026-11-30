@@ -5,7 +5,7 @@ import Workspace from './Workspace';
 import { Home } from './projects/Home';
 import { browserRepo } from './projects/browserRepo';
 import { folderRepo } from './projects/folderRepo';
-import { loadFolder, pickFolder, reconnectFolder, type FolderState } from './projects/folderAccess';
+import { loadFolder, pickFolder, reconnectFolder, withTimeout, type FolderState } from './projects/folderAccess';
 import { migrateLegacy } from './projects/migrate';
 import { NewProjectWizard } from './projects/NewProjectWizard';
 import { starterProject } from './projects/starter';
@@ -80,7 +80,7 @@ export default function App() {
   // First run: move the old single project in, find the folder, reopen what the URL points at.
   useEffect(() => {
     (async () => {
-      const migrated = await migrateLegacy(browserRepo).catch(() => null);
+      const migrated = await withTimeout(migrateLegacy(browserRepo), 10000, null);
       const f = await loadFolder().catch((): FolderState => ({ status: 'none' }));
       setFolder(f);
       const target = readHash() ?? (migrated ? { location: 'browser' as const, id: migrated } : null);

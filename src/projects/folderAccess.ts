@@ -20,6 +20,30 @@ type PickerWindow = Window & {
 
 const HANDLE_KEY = 'projectsFolder';
 
+/**
+ * Chrome can leave a remembered folder's permission check hanging, e.g. after
+ * a reboot when the folder isn't reachable yet. Startup waits on that check, so
+ * give up after a moment and let the person reconnect with a click instead of
+ * showing a blank page.
+ */
+export const FOLDER_CHECK_MS = 3000;
+
+export function withTimeout<T>(p: Promise<T>, ms: number, fallback: T): Promise<T> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(fallback), ms);
+    p.then(
+      (v) => {
+        clearTimeout(timer);
+        resolve(v);
+      },
+      () => {
+        clearTimeout(timer);
+        resolve(fallback);
+      },
+    );
+  });
+}
+
 /** Chrome and Edge on a computer; not Safari, Firefox or phones. */
 export function folderSupported(): boolean {
   return typeof window !== 'undefined' && typeof (window as PickerWindow).showDirectoryPicker === 'function';
@@ -33,9 +57,9 @@ export type FolderState =
 
 export async function loadFolder(): Promise<FolderState> {
   if (!folderSupported()) return { status: 'unsupported' };
-  const handle = await getSetting<PermissionHandle>(HANDLE_KEY).catch(() => undefined);
+  const handle = await withTimeout(getSetting<PermissionHandle>(HANDLE_KEY), FOLDER_CHECK_MS, undefined);
   if (!handle) return { status: 'none' };
-  const perm = await handle.queryPermission({ mode: 'readwrite' }).catch(() => 'denied' as Permission);
+  const perm = await withTimeout(handle.queryPermission({ mode: 'readwrite' }), FOLDER_CHECK_MS, 'prompt' as Permission);
   return perm === 'granted' ? { status: 'ready', name: handle.name, handle } : { status: 'needs-permission', name: handle.name };
 }
 
