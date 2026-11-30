@@ -28,6 +28,13 @@ const HANDLE_KEY = 'projectsFolder';
  */
 export const FOLDER_CHECK_MS = 3000;
 
+/** Long enough to read and answer Chrome's "Allow" prompt. */
+export const RECONNECT_MS = 30000;
+
+export const NOT_ANSWERING =
+  "Chrome isn't answering about this folder. Quit Chrome completely and reopen it, then try Reconnect again. " +
+  'If the folder is on a cloud or external drive, check that the drive is available. Projects saved in this browser still open.';
+
 export function withTimeout<T>(p: Promise<T>, ms: number, fallback: T): Promise<T> {
   return new Promise((resolve) => {
     const timer = setTimeout(() => resolve(fallback), ms);
@@ -67,7 +74,8 @@ export async function loadFolder(): Promise<FolderState> {
 export async function reconnectFolder(): Promise<FolderState> {
   const handle = await getSetting<PermissionHandle>(HANDLE_KEY);
   if (!handle) return { status: 'none' };
-  const perm = await handle.requestPermission({ mode: 'readwrite' });
+  const perm = await withTimeout(handle.requestPermission({ mode: 'readwrite' }), RECONNECT_MS, 'hung' as const);
+  if (perm === 'hung') throw new Error(NOT_ANSWERING);
   return perm === 'granted' ? { status: 'ready', name: handle.name, handle } : { status: 'needs-permission', name: handle.name };
 }
 
